@@ -18,12 +18,12 @@ export default function LandingPage() {
     <div className="min-h-screen">
       <header className="border-b border-border sticky top-0 bg-background/95 backdrop-blur z-50">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <Link href="/" className="flex items-center gap-2 hover-elevate rounded-md p-1 -m-1">
             <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center">
               <span className="text-primary-foreground font-semibold text-sm">CS</span>
             </div>
             <span className="font-semibold text-lg">CareSync™</span>
-          </div>
+          </Link>
           <nav className="flex items-center gap-6">
             <Link href="/patient" className="text-sm hover:text-primary transition-colors" data-testid="link-patient-portal">
               Patient Portal
@@ -56,7 +56,14 @@ export default function LandingPage() {
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
-              <Button size="lg" variant="outline" data-testid="button-view-demo">
+              <Button 
+                size="lg" 
+                variant="outline" 
+                onClick={() => {
+                  document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                data-testid="button-view-demo"
+              >
                 View Demo
               </Button>
             </div>
@@ -64,7 +71,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="py-20 bg-muted/30">
+      <section id="features" className="py-20 bg-muted/30">
         <div className="container mx-auto px-4">
           <div className="text-center mb-12">
             <h2 className="text-3xl font-semibold mb-4">Platform Capabilities</h2>

@@ -57,11 +57,12 @@ const menuItems = {
 export function AppSidebar({ userRole }: AppSidebarProps) {
   const [location] = useLocation();
   const items = menuItems[userRole];
+  const basePath = `/${userRole}`;
 
   return (
     <Sidebar>
       <SidebarHeader className="border-b border-sidebar-border p-4">
-        <div className="flex items-center gap-2">
+        <Link href={basePath} className="flex items-center gap-2 hover-elevate rounded-md p-1 -m-1">
           <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center">
             <span className="text-primary-foreground font-semibold text-sm">CS</span>
           </div>
@@ -69,23 +70,40 @@ export function AppSidebar({ userRole }: AppSidebarProps) {
             <div className="font-semibold">CareSync™</div>
             <div className="text-xs text-muted-foreground capitalize">{userRole} Portal</div>
           </div>
-        </div>
+        </Link>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
           <SidebarGroupLabel>Navigation</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {items.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild isActive={location === item.url}>
-                    <Link href={item.url} data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
-                      <item.icon className="h-4 w-4" />
-                      <span>{item.title}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
+              {items.map((item) => {
+                const isDashboard = item.title === "Dashboard";
+                const isActive = location === item.url || (!isDashboard && location === basePath);
+                
+                return (
+                  <SidebarMenuItem key={item.title}>
+                    {isDashboard ? (
+                      <SidebarMenuButton asChild isActive={isActive}>
+                        <Link href={item.url} data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
+                          <item.icon className="h-4 w-4" />
+                          <span>{item.title}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    ) : (
+                      <SidebarMenuButton 
+                        onClick={() => console.log(`${item.title} - Coming soon in full application`)}
+                        data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
+                        className="cursor-pointer"
+                      >
+                        <item.icon className="h-4 w-4" />
+                        <span>{item.title}</span>
+                        <span className="ml-auto text-xs text-muted-foreground">Soon</span>
+                      </SidebarMenuButton>
+                    )}
+                  </SidebarMenuItem>
+                );
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
