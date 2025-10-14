@@ -25,15 +25,9 @@ export default function LandingPage() {
             <span className="font-semibold text-lg">CareSync™</span>
           </Link>
           <nav className="flex items-center gap-6">
-            <Link href="/patient" className="text-sm hover:text-primary transition-colors" data-testid="link-patient-portal">
-              Patient Portal
-            </Link>
-            <Link href="/provider" className="text-sm hover:text-primary transition-colors" data-testid="link-provider-portal">
-              Provider Portal
-            </Link>
-            <Link href="/admin" className="text-sm hover:text-primary transition-colors" data-testid="link-admin-portal">
-              Admin Portal
-            </Link>
+            <a href="/api/login" className="text-sm hover:text-primary transition-colors" data-testid="link-login">
+              Log In
+            </a>
           </nav>
         </div>
       </header>
@@ -51,10 +45,10 @@ export default function LandingPage() {
             </p>
             <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
               <Button size="lg" asChild data-testid="button-get-started">
-                <Link href="/patient">
+                <a href="/api/login">
                   Get Started
                   <ArrowRight className="ml-2 h-4 w-4" />
-                </Link>
+                </a>
               </Button>
               <Button 
                 size="lg" 
