@@ -100,11 +100,13 @@ function Router() {
       {!isAuthenticated ? (
         <>
           <Route path="/" component={LandingPage} />
+          <Route component={NotFound} />
         </>
       ) : !user?.role ? (
         <>
           <Route path="/" component={RoleSelection} />
           <Route path="/select-role" component={RoleSelection} />
+          <Route component={NotFound} />
         </>
       ) : (
         <>
@@ -149,10 +151,10 @@ function Router() {
               <AdminDashboard />
             </DashboardLayout>
           </Route>
+          
+          <Route component={NotFound} />
         </>
       )}
-      
-      <Route component={NotFound} />
     </Switch>
   );
 }

@@ -16,8 +16,8 @@ export default function RoleSelection() {
     mutationFn: async (role: string) => {
       return await apiRequest("POST", "/api/user/role", { role });
     },
-    onSuccess: (data, role) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    onSuccess: async (data, role) => {
+      await queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       toast({
         title: "Role selected",
         description: `You are now logged in as a ${role}.`,
