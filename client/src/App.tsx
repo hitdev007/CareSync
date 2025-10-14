@@ -108,7 +108,23 @@ function Router() {
         </>
       ) : (
         <>
-          <Route path="/" component={LandingPage} />
+          <Route path="/">
+            {user.role === "patient" && (
+              <DashboardLayout userRole="patient">
+                <PatientDashboard />
+              </DashboardLayout>
+            )}
+            {user.role === "provider" && (
+              <DashboardLayout userRole="provider">
+                <ProviderDashboard />
+              </DashboardLayout>
+            )}
+            {user.role === "admin" && (
+              <DashboardLayout userRole="admin">
+                <AdminDashboard />
+              </DashboardLayout>
+            )}
+          </Route>
           
           <Route path="/patient">
             <DashboardLayout userRole="patient">
