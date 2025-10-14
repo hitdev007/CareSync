@@ -52,7 +52,7 @@ export default function ProviderSubmitAuth() {
   const submitMutation = useMutation({
     mutationFn: async (data: AuthorizationFormData) => {
       const diagnosisArray = data.diagnosisCodes.split(",").map(code => code.trim());
-      return await apiRequest("/api/authorizations", "POST", {
+      return await apiRequest("POST", "/api/authorizations", {
         ...data,
         diagnosisCodes: diagnosisArray,
       });
