@@ -33,6 +33,7 @@ export interface IStorage {
   // Patient operations
   getPatient(id: string): Promise<Patient | undefined>;
   getPatientByUserId(userId: string): Promise<Patient | undefined>;
+  getPatientByMemberId(memberId: string): Promise<Patient | undefined>;
   createPatient(patient: InsertPatient): Promise<Patient>;
   
   // Provider operations
@@ -99,6 +100,11 @@ export class DatabaseStorage implements IStorage {
 
   async getPatientByUserId(userId: string): Promise<Patient | undefined> {
     const result = await db.select().from(patients).where(eq(patients.userId, userId));
+    return result[0];
+  }
+
+  async getPatientByMemberId(memberId: string): Promise<Patient | undefined> {
+    const result = await db.select().from(patients).where(eq(patients.memberId, memberId));
     return result[0];
   }
 

@@ -29,28 +29,28 @@ interface AppSidebarProps {
 
 const menuItems = {
   patient: [
-    { title: "Dashboard", icon: LayoutDashboard, url: "/patient" },
-    { title: "Care Journey", icon: Activity, url: "/patient/journey" },
-    { title: "Authorizations", icon: FileText, url: "/patient/authorizations" },
-    { title: "Appointments", icon: Calendar, url: "/patient/appointments" },
-    { title: "Cost Estimates", icon: DollarSign, url: "/patient/costs" },
-    { title: "Settings", icon: Settings, url: "/patient/settings" },
+    { title: "Dashboard", icon: LayoutDashboard, url: "/patient", implemented: true },
+    { title: "Care Journey", icon: Activity, url: "/patient/journey", implemented: false },
+    { title: "Authorizations", icon: FileText, url: "/patient/authorizations", implemented: false },
+    { title: "Appointments", icon: Calendar, url: "/patient/appointments", implemented: false },
+    { title: "Cost Estimates", icon: DollarSign, url: "/patient/costs", implemented: false },
+    { title: "Settings", icon: Settings, url: "/patient/settings", implemented: false },
   ],
   provider: [
-    { title: "Dashboard", icon: LayoutDashboard, url: "/provider" },
-    { title: "Patient Queue", icon: Users, url: "/provider/patients" },
-    { title: "Submit Authorization", icon: ClipboardList, url: "/provider/submit" },
-    { title: "Pending Requests", icon: FileText, url: "/provider/pending" },
-    { title: "Analytics", icon: BarChart3, url: "/provider/analytics" },
-    { title: "Settings", icon: Settings, url: "/provider/settings" },
+    { title: "Dashboard", icon: LayoutDashboard, url: "/provider", implemented: true },
+    { title: "Patient Queue", icon: Users, url: "/provider/patients", implemented: false },
+    { title: "Submit Authorization", icon: ClipboardList, url: "/provider/submit", implemented: true },
+    { title: "Pending Requests", icon: FileText, url: "/provider/pending", implemented: false },
+    { title: "Analytics", icon: BarChart3, url: "/provider/analytics", implemented: false },
+    { title: "Settings", icon: Settings, url: "/provider/settings", implemented: false },
   ],
   admin: [
-    { title: "Dashboard", icon: LayoutDashboard, url: "/admin" },
-    { title: "Authorization Queue", icon: ClipboardList, url: "/admin/queue" },
-    { title: "Analytics", icon: BarChart3, url: "/admin/analytics" },
-    { title: "Patients", icon: Users, url: "/admin/patients" },
-    { title: "Providers", icon: Activity, url: "/admin/providers" },
-    { title: "Settings", icon: Settings, url: "/admin/settings" },
+    { title: "Dashboard", icon: LayoutDashboard, url: "/admin", implemented: true },
+    { title: "Authorization Queue", icon: ClipboardList, url: "/admin/queue", implemented: false },
+    { title: "Analytics", icon: BarChart3, url: "/admin/analytics", implemented: false },
+    { title: "Patients", icon: Users, url: "/admin/patients", implemented: false },
+    { title: "Providers", icon: Activity, url: "/admin/providers", implemented: false },
+    { title: "Settings", icon: Settings, url: "/admin/settings", implemented: false },
   ],
 };
 
@@ -78,12 +78,11 @@ export function AppSidebar({ userRole }: AppSidebarProps) {
           <SidebarGroupContent>
             <SidebarMenu>
               {items.map((item) => {
-                const isDashboard = item.title === "Dashboard";
-                const isActive = location === item.url || (!isDashboard && location === basePath);
+                const isActive = location === item.url;
                 
                 return (
                   <SidebarMenuItem key={item.title}>
-                    {isDashboard ? (
+                    {item.implemented ? (
                       <SidebarMenuButton asChild isActive={isActive}>
                         <Link href={item.url} data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}>
                           <item.icon className="h-4 w-4" />

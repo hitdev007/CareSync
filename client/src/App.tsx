@@ -17,6 +17,7 @@ import LandingPage from "@/pages/LandingPage";
 import RoleSelection from "@/pages/RoleSelection";
 import PatientDashboard from "@/pages/PatientDashboard";
 import ProviderDashboard from "@/pages/ProviderDashboard";
+import ProviderSubmitAuth from "@/pages/ProviderSubmitAuth";
 import AdminDashboard from "@/pages/AdminDashboard";
 
 interface DashboardLayoutProps {
@@ -118,6 +119,12 @@ function Router() {
           <Route path="/provider">
             <DashboardLayout userRole="provider">
               <ProviderDashboard />
+            </DashboardLayout>
+          </Route>
+
+          <Route path="/provider/submit">
+            <DashboardLayout userRole="provider">
+              <ProviderSubmitAuth />
             </DashboardLayout>
           </Route>
           

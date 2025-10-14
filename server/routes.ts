@@ -70,6 +70,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Authorization routes
+  app.post('/api/authorizations', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const provider = await storage.getProviderByUserId(userId);
+      
+      if (!provider) {
+        return res.status(403).json({ message: "Only providers can submit authorizations" });
+      }
+
+      const { patientMemberId, procedureId, urgency, clinicalJustification, diagnosisCodes, requestedDate, serviceDate } = req.body;
+
+      // Find or create patient by member ID
+      let patient = await storage.getPatientByMemberId(patientMemberId);
+      
+      if (!patient) {
+        return res.status(404).json({ message: "Patient not found with this member ID" });
+      }
+
+      const authorization = await storage.createAuthorization({
+        patientId: patient.id,
+        providerId: provider.id,
+        procedureId,
+        urgency,
+        clinicalJustification,
+        diagnosisCodes,
+        requestedDate: new Date(requestedDate),
+        serviceDate: serviceDate ? new Date(serviceDate) : undefined,
+        status: "pending",
+      });
+
+      // Create activity log
+      await storage.createActivity({
+        authorizationId: authorization.id,
+        type: "submitted",
+        description: `Authorization request submitted by provider ${provider.id}`,
+        performedBy: userId,
+      });
+
+      res.json(authorization);
+    } catch (error) {
+      console.error("Error creating authorization:", error);
+      res.status(500).json({ message: "Failed to create authorization" });
+    }
+  });
+
+  app.get('/api/authorizations', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      let authorizations;
+
+      if (user.role === "provider") {
+        const provider = await storage.getProviderByUserId(userId);
+        if (!provider) {
+          return res.status(404).json({ message: "Provider profile not found" });
+        }
+        authorizations = await storage.getAuthorizationsByProvider(provider.id);
+      } else if (user.role === "patient") {
+        const patient = await storage.getPatientByUserId(userId);
+        if (!patient) {
+          return res.status(404).json({ message: "Patient profile not found" });
+        }
+        authorizations = await storage.getAuthorizationsByPatient(patient.id);
+      } else if (user.role === "admin") {
+        authorizations = await storage.getPendingAuthorizations();
+      } else {
+        return res.status(403).json({ message: "Unauthorized" });
+      }
+
+      res.json(authorizations);
+    } catch (error) {
+      console.error("Error fetching authorizations:", error);
+      res.status(500).json({ message: "Failed to fetch authorizations" });
+    }
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;
