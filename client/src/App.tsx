@@ -111,21 +111,30 @@ function Router() {
       ) : (
         <>
           <Route path="/">
-            {user.role === "patient" && (
-              <DashboardLayout userRole="patient">
-                <PatientDashboard />
-              </DashboardLayout>
-            )}
-            {user.role === "provider" && (
-              <DashboardLayout userRole="provider">
-                <ProviderDashboard />
-              </DashboardLayout>
-            )}
-            {user.role === "admin" && (
-              <DashboardLayout userRole="admin">
-                <AdminDashboard />
-              </DashboardLayout>
-            )}
+            {() => {
+              if (user.role === "patient") {
+                return (
+                  <DashboardLayout userRole="patient">
+                    <PatientDashboard />
+                  </DashboardLayout>
+                );
+              }
+              if (user.role === "provider") {
+                return (
+                  <DashboardLayout userRole="provider">
+                    <ProviderDashboard />
+                  </DashboardLayout>
+                );
+              }
+              if (user.role === "admin") {
+                return (
+                  <DashboardLayout userRole="admin">
+                    <AdminDashboard />
+                  </DashboardLayout>
+                );
+              }
+              return <RoleSelection />;
+            }}
           </Route>
           
           <Route path="/patient">

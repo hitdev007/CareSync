@@ -18,11 +18,16 @@ export default function RoleSelection() {
     },
     onSuccess: async (data, role) => {
       await queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      await queryClient.refetchQueries({ queryKey: ["/api/auth/user"] });
       toast({
         title: "Role selected",
         description: `You are now logged in as a ${role}.`,
       });
-      setLocation(`/${role}`);
+      
+      // Small delay to ensure state updates
+      setTimeout(() => {
+        window.location.href = `/${role}`;
+      }, 100);
     },
     onError: (error: Error) => {
       toast({
