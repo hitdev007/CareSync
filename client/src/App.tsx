@@ -10,8 +10,8 @@ import { AppSidebar } from "@/components/AppSidebar";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { LogOut, User as UserIcon } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { LogOut, User as UserIcon, RefreshCw } from "lucide-react";
 import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/LandingPage";
 import RoleSelection from "@/pages/RoleSelection";
@@ -61,6 +61,13 @@ function DashboardLayout({ children, userRole }: DashboardLayoutProps) {
                   <DropdownMenuItem disabled>
                     <UserIcon className="mr-2 h-4 w-4" />
                     <span>{user?.email}</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <a href="/select-role" data-testid="link-change-role">
+                      <RefreshCw className="mr-2 h-4 w-4" />
+                      <span>Change Role</span>
+                    </a>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <a href="/api/logout" data-testid="link-logout">
@@ -140,6 +147,8 @@ function Router() {
               return <RoleSelection />;
             }}
           </Route>
+
+          <Route path="/select-role" component={RoleSelection} />
           
           <Route path="/patient">
             <DashboardLayout userRole="patient">
