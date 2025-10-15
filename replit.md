@@ -17,16 +17,17 @@ CareSync™ is an AI-powered healthcare platform designed for federal (DHA, VA, 
 ✅ **Authentication System** (Task 2)  
 - Replit Auth integration with OpenID Connect
 - Role-based access control (Patient, Provider, Admin)
-- User role selection workflow
+- User role selection workflow with auto-profile creation
 - Protected API routes with session management
 - Secure session storage in PostgreSQL
 - User profile menu with logout functionality
+- Protected route redirects (unauthenticated users → landing page)
 
-### In Progress
-🔄 **Provider Workflow** (Task 3)
+✅ **Provider Workflow** (Task 3)
 - Prior authorization request submission
 - Procedure selection and clinical justification
 - Patient information management
+- Auto-creation of provider/patient profiles on role selection
 
 ### Planned Features
 - AI-powered authorization analysis (OpenAI integration)
@@ -73,7 +74,20 @@ CareSync™ is an AI-powered healthcare platform designed for federal (DHA, VA, 
 - FedRAMP environment support (planned)
 - HIPAA compliance measures implemented
 
-## Recent Changes (Oct 14, 2025)
+## Recent Changes
+
+### Oct 15, 2025 - Authentication & Navigation Bug Fixes
+**Critical Bug Fixes:**
+- ✅ Fixed provider authorization 403 error: Auto-create provider/patient profiles when users select roles
+- ✅ Fixed protected route 404 issue: Unauthenticated users now redirect to landing page instead of seeing 404
+- ✅ Improved role selection UX: Uses Wouter Redirect component for smooth navigation
+
+**Technical Changes:**
+- Modified `/api/user/role` endpoint to auto-provision provider/patient database records
+- Added catch-all redirect routes for unauthenticated and no-role user states
+- Replaced `window.location.href` with Wouter `Redirect` for better SPA navigation
+
+### Oct 14, 2025
 - Fixed session cookie configuration for development environment
 - Added database indexes for authorization queries
 - Implemented role selection workflow

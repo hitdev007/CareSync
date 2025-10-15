@@ -1,4 +1,4 @@
-import { Switch, Route } from "wouter";
+import { Switch, Route, Redirect } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -100,13 +100,17 @@ function Router() {
       {!isAuthenticated ? (
         <>
           <Route path="/" component={LandingPage} />
-          <Route component={NotFound} />
+          <Route path="/:rest*">
+            <Redirect to="/" />
+          </Route>
         </>
       ) : !user?.role ? (
         <>
           <Route path="/" component={RoleSelection} />
           <Route path="/select-role" component={RoleSelection} />
-          <Route component={NotFound} />
+          <Route path="/:rest*">
+            <Redirect to="/" />
+          </Route>
         </>
       ) : (
         <>

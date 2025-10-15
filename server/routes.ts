@@ -38,6 +38,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
         role,
       });
 
+      // Create provider or patient profile if needed
+      if (role === "provider") {
+        const existingProvider = await storage.getProviderByUserId(userId);
+        if (!existingProvider) {
+          await storage.createProvider({
+            userId,
+            npi: `NPI-${userId.substring(0, 10)}`,
+            specialty: "General Practice",
+            organization: "CareSync Network",
+            phone: "(555) 000-0000",
+          });
+        }
+      } else if (role === "patient") {
+        const existingPatient = await storage.getPatientByUserId(userId);
+        if (!existingPatient) {
+          await storage.createPatient({
+            userId,
+            dateOfBirth: "1990-01-01",
+            memberId: `MBR-${userId.substring(0, 10)}`,
+            insuranceProvider: "Test Insurance",
+            insurancePlan: "Standard Plan",
+          });
+        }
+      }
+
       res.json(updatedUser);
     } catch (error) {
       console.error("Error updating role:", error);
