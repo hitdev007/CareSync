@@ -22,6 +22,7 @@ import {
   Activity
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { useToast } from "@/hooks/use-toast";
 
 interface AppSidebarProps {
   userRole: "patient" | "provider" | "admin";
@@ -56,6 +57,7 @@ const menuItems = {
 
 export function AppSidebar({ userRole }: AppSidebarProps) {
   const [location] = useLocation();
+  const { toast } = useToast();
   const items = menuItems[userRole];
   const basePath = `/${userRole}`;
 
@@ -91,9 +93,15 @@ export function AppSidebar({ userRole }: AppSidebarProps) {
                       </SidebarMenuButton>
                     ) : (
                       <SidebarMenuButton 
-                        onClick={() => console.log(`${item.title} - Coming soon in full application`)}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          toast({
+                            title: "Coming Soon",
+                            description: `${item.title} will be available in the full application.`,
+                          });
+                        }}
                         data-testid={`link-${item.title.toLowerCase().replace(/\s+/g, '-')}`}
-                        className="cursor-pointer"
+                        className="cursor-pointer opacity-60"
                       >
                         <item.icon className="h-4 w-4" />
                         <span>{item.title}</span>
