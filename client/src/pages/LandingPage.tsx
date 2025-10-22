@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { 
   Brain, 
   Shield, 
@@ -9,11 +10,14 @@ import {
   ArrowRight,
   Activity,
   FileText,
-  Clock
+  Clock,
+  Play
 } from "lucide-react";
 import { Link } from "wouter";
+import { useState } from "react";
 
 export default function LandingPage() {
+  const [showDemoVideo, setShowDemoVideo] = useState(false);
   return (
     <div className="min-h-screen">
       <header className="border-b border-border sticky top-0 bg-background/95 backdrop-blur z-50">
@@ -53,11 +57,10 @@ export default function LandingPage() {
               <Button 
                 size="lg" 
                 variant="outline" 
-                onClick={() => {
-                  document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
-                }}
+                onClick={() => setShowDemoVideo(true)}
                 data-testid="button-view-demo"
               >
+                <Play className="mr-2 h-4 w-4" />
                 View Demo
               </Button>
             </div>
@@ -236,6 +239,29 @@ export default function LandingPage() {
           </div>
         </div>
       </footer>
+
+      <Dialog open={showDemoVideo} onOpenChange={setShowDemoVideo}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>CareSync™ Platform Demo</DialogTitle>
+            <DialogDescription>
+              See how CareSync streamlines prior authorization and improves patient care coordination
+            </DialogDescription>
+          </DialogHeader>
+          <div className="aspect-video bg-muted rounded-lg overflow-hidden">
+            <iframe
+              width="100%"
+              height="100%"
+              src="https://www.youtube.com/embed/dQw4w9WgXcQ"
+              title="CareSync Demo Video"
+              frameBorder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="w-full h-full"
+            />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
