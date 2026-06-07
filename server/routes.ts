@@ -141,6 +141,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/authorizations/:id', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+
+      const details = await storage.getAuthorizationWithDetails(req.params.id);
+      if (!details) return res.status(404).json({ message: "Authorization not found" });
+
+      // Enforce ownership: provider must own it, patient must be the subject
+      if (user.role === "provider") {
+        const provider = await storage.getProviderByUserId(userId);
+        if (!provider || details.authorization.providerId !== provider.id) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      } else if (user.role === "patient") {
+        const patient = await storage.getPatientByUserId(userId);
+        if (!patient || details.authorization.patientId !== patient.id) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      }
+      // admin can see all
+
+      res.json(details);
+    } catch (error) {
+      console.error("Error fetching authorization details:", error);
+      res.status(500).json({ message: "Failed to fetch authorization details" });
+    }
+  });
+
   app.get('/api/authorizations', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.claims.sub;
@@ -157,15 +187,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!provider) {
           return res.status(404).json({ message: "Provider profile not found" });
         }
-        authorizations = await storage.getAuthorizationsByProvider(provider.id);
+        authorizations = await storage.getAuthorizationsEnriched({ providerId: provider.id });
       } else if (user.role === "patient") {
         const patient = await storage.getPatientByUserId(userId);
         if (!patient) {
           return res.status(404).json({ message: "Patient profile not found" });
         }
-        authorizations = await storage.getAuthorizationsByPatient(patient.id);
+        authorizations = await storage.getAuthorizationsEnriched({ patientId: patient.id });
       } else if (user.role === "admin") {
-        authorizations = await storage.getAllAuthorizations();
+        authorizations = await storage.getAuthorizationsEnriched({ pendingOnly: true });
       } else {
         return res.status(403).json({ message: "Unauthorized" });
       }

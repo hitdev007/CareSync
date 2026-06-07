@@ -19,6 +19,7 @@ import PatientDashboard from "@/pages/PatientDashboard";
 import ProviderDashboard from "@/pages/ProviderDashboard";
 import ProviderSubmitAuth from "@/pages/ProviderSubmitAuth";
 import AdminDashboard from "@/pages/AdminDashboard";
+import ProviderAuthDetail from "@/pages/ProviderAuthDetail";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -166,6 +167,14 @@ function Router() {
             <DashboardLayout userRole="provider">
               <ProviderSubmitAuth />
             </DashboardLayout>
+          </Route>
+
+          <Route path="/provider/authorization/:id">
+            {(params) => (
+              <DashboardLayout userRole="provider">
+                <ProviderAuthDetail />
+              </DashboardLayout>
+            )}
           </Route>
           
           <Route path="/admin">

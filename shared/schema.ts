@@ -159,3 +159,23 @@ export type Alternative = typeof alternatives.$inferSelect;
 
 export type InsertActivity = z.infer<typeof insertActivitySchema>;
 export type Activity = typeof activities.$inferSelect;
+
+export type AuthorizationListItem = {
+  id: string;
+  status: string;
+  urgency: string;
+  submittedAt: Date;
+  requestedDate: Date;
+  serviceDate: Date | null;
+  diagnosisCodes: string[];
+  patientId: string;
+  providerId: string;
+  procedureId: string;
+  aiAnalysis: unknown;
+  estimatedCost: string | null;
+  patientMemberId: string | null;
+  patientInsuranceProvider: string | null;
+  procedureCode: string | null;
+  procedureDescription: string | null;
+  procedureCategory: string | null;
+};

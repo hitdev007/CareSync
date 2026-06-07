@@ -15,6 +15,7 @@ import {
   type InsertAlternative,
   type Activity,
   type InsertActivity,
+  type AuthorizationListItem,
   users,
   patients,
   providers,
@@ -49,10 +50,17 @@ export interface IStorage {
   createProcedure(procedure: InsertProcedure): Promise<Procedure>;
   
   // Authorization operations
+  getAuthorizationWithDetails(id: string): Promise<{
+    authorization: Authorization;
+    patient: Patient | undefined;
+    procedure: Procedure | undefined;
+    activities: Activity[];
+  } | undefined>;
   getAuthorization(id: string): Promise<Authorization | undefined>;
   getAuthorizationsByPatient(patientId: string): Promise<Authorization[]>;
   getAuthorizationsByProvider(providerId: string): Promise<Authorization[]>;
   getPendingAuthorizations(): Promise<Authorization[]>;
+  getAuthorizationsEnriched(filter: { providerId?: string; patientId?: string; pendingOnly?: boolean }): Promise<AuthorizationListItem[]>;
   createAuthorization(authorization: InsertAuthorization): Promise<Authorization>;
   updateAuthorizationStatus(id: string, status: string, reviewedBy?: string, reviewNotes?: string): Promise<Authorization | undefined>;
   updateAuthorizationAIAnalysis(id: string, aiAnalysis: any): Promise<Authorization | undefined>;
@@ -183,6 +191,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Authorization operations
+  async getAuthorizationWithDetails(id: string): Promise<{
+    authorization: Authorization;
+    patient: Patient | undefined;
+    procedure: Procedure | undefined;
+    activities: Activity[];
+  } | undefined> {
+    const authorization = await this.getAuthorization(id);
+    if (!authorization) return undefined;
+    const [patient, procedure, activitiesList] = await Promise.all([
+      this.getPatient(authorization.patientId),
+      this.getProcedure(authorization.procedureId),
+      this.getActivitiesByAuthorization(id),
+    ]);
+    return { authorization, patient, procedure, activities: activitiesList };
+  }
+
   async getAuthorization(id: string): Promise<Authorization | undefined> {
     const result = await db.select().from(authorizations).where(eq(authorizations.id, id));
     return result[0];
@@ -210,6 +234,44 @@ export class DatabaseStorage implements IStorage {
       .from(authorizations)
       .where(eq(authorizations.status, "pending"))
       .orderBy(desc(authorizations.submittedAt));
+  }
+
+  async getAuthorizationsEnriched(filter: { providerId?: string; patientId?: string; pendingOnly?: boolean }): Promise<AuthorizationListItem[]> {
+    const rows = await db
+      .select({
+        id: authorizations.id,
+        status: authorizations.status,
+        urgency: authorizations.urgency,
+        submittedAt: authorizations.submittedAt,
+        requestedDate: authorizations.requestedDate,
+        serviceDate: authorizations.serviceDate,
+        diagnosisCodes: authorizations.diagnosisCodes,
+        patientId: authorizations.patientId,
+        providerId: authorizations.providerId,
+        procedureId: authorizations.procedureId,
+        aiAnalysis: authorizations.aiAnalysis,
+        estimatedCost: authorizations.estimatedCost,
+        patientMemberId: patients.memberId,
+        patientInsuranceProvider: patients.insuranceProvider,
+        procedureCode: procedures.code,
+        procedureDescription: procedures.description,
+        procedureCategory: procedures.category,
+      })
+      .from(authorizations)
+      .leftJoin(patients, eq(authorizations.patientId, patients.id))
+      .leftJoin(procedures, eq(authorizations.procedureId, procedures.id))
+      .where(
+        filter.providerId
+          ? eq(authorizations.providerId, filter.providerId)
+          : filter.patientId
+          ? eq(authorizations.patientId, filter.patientId)
+          : filter.pendingOnly
+          ? eq(authorizations.status, "pending")
+          : sql`1=1`
+      )
+      .orderBy(desc(authorizations.submittedAt));
+
+    return rows as AuthorizationListItem[];
   }
 
   async createAuthorization(insertAuthorization: InsertAuthorization): Promise<Authorization> {
