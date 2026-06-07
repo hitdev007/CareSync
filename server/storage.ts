@@ -84,7 +84,7 @@ export interface IStorage {
     startDate?: Date;
     endDate?: Date;
   }): Promise<{
-    entries: Array<Activity & { actorEmail?: string | null; actorFirstName?: string | null; actorLastName?: string | null }>;
+    entries: Array<Activity & { actorEmail?: string | null; actorFirstName?: string | null; actorLastName?: string | null; actorRole?: string | null }>;
     total: number;
   }>;
 }
@@ -310,7 +310,9 @@ export class DatabaseStorage implements IStorage {
       .select({
         totalSavings: sql<number>`COALESCE(SUM(${alternatives.estimatedSavings}), 0)`,
       })
-      .from(alternatives);
+      .from(alternatives)
+      .innerJoin(authorizations, eq(alternatives.authorizationId, authorizations.id))
+      .where(eq(authorizations.status, 'approved'));
 
     const [patientCountRow] = await db
       .select({ cnt: sql<number>`COUNT(DISTINCT ${authorizations.patientId})` })
@@ -367,6 +369,7 @@ export class DatabaseStorage implements IStorage {
         actorEmail: users.email,
         actorFirstName: users.firstName,
         actorLastName: users.lastName,
+        actorRole: users.role,
       })
       .from(activities)
       .leftJoin(users, eq(activities.performedBy, users.id))

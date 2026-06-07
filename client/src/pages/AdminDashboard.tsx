@@ -44,6 +44,7 @@ interface AuditEntry {
   actorEmail: string | null;
   actorFirstName: string | null;
   actorLastName: string | null;
+  actorRole: string | null;
 }
 
 interface AuditLogResponse {
@@ -66,6 +67,13 @@ interface Authorization {
   reviewedAt: string | null;
   estimatedCost: string | null;
   aiAnalysis: any;
+}
+
+type AuthStatus = "approved" | "pending" | "denied" | "in_progress";
+const VALID_STATUSES: AuthStatus[] = ["approved", "pending", "denied", "in_progress"];
+
+function normalizeStatus(status: string): AuthStatus {
+  return VALID_STATUSES.includes(status as AuthStatus) ? (status as AuthStatus) : "pending";
 }
 
 const ACTION_TYPES = [
@@ -423,7 +431,7 @@ export default function AdminDashboard() {
                             </p>
                           </div>
                           <div className="flex flex-col items-end gap-2">
-                            <StatusBadge status={auth.status as any} />
+                            <StatusBadge status={normalizeStatus(auth.status)} />
                           </div>
                         </div>
                       </div>
@@ -532,9 +540,17 @@ export default function AdminDashboard() {
                             </td>
                             <td className="px-4 py-3">
                               <div className="font-medium">{formatActorName(entry)}</div>
-                              {entry.actorEmail && (
-                                <div className="text-xs text-muted-foreground">{entry.actorEmail}</div>
-                              )}
+                              <div className="flex items-center gap-1 mt-0.5">
+                                {entry.actorRole && (
+                                  <span className="text-xs text-muted-foreground capitalize">{entry.actorRole}</span>
+                                )}
+                                {entry.actorEmail && entry.actorRole && (
+                                  <span className="text-xs text-muted-foreground">·</span>
+                                )}
+                                {entry.actorEmail && (
+                                  <span className="text-xs text-muted-foreground">{entry.actorEmail}</span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-4 py-3">
                               <Badge variant="outline" className="capitalize text-xs" data-testid={`badge-action-${entry.id}`}>
