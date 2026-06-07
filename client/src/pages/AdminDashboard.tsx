@@ -41,6 +41,7 @@ interface AuditEntry {
   performedBy: string | null;
   performedAt: string;
   metadata: any;
+  hash: string | null;
   actorEmail: string | null;
   actorFirstName: string | null;
   actorLastName: string | null;
@@ -98,8 +99,9 @@ function formatActionType(type: string) {
   return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function hashFromId(id: string) {
-  return id.replace(/-/g, "").substring(0, 8).toUpperCase();
+function truncateHash(hash: string | null) {
+  if (!hash) return "—";
+  return hash.substring(0, 8).toUpperCase() + "…";
 }
 
 function getSlaStatus(auth: Authorization) {
@@ -567,7 +569,7 @@ export default function AdminDashboard() {
                             </td>
                             <td className="px-4 py-3 hidden lg:table-cell">
                               <span className="font-mono text-xs text-muted-foreground" data-testid={`text-hash-${entry.id}`}>
-                                {hashFromId(entry.id)}…
+                                {truncateHash(entry.hash)}
                               </span>
                             </td>
                           </tr>

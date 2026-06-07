@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { createHash } from "crypto";
 import { 
   type User, 
   type UpsertUser,
@@ -84,7 +85,7 @@ export interface IStorage {
     startDate?: Date;
     endDate?: Date;
   }): Promise<{
-    entries: Array<Activity & { actorEmail?: string | null; actorFirstName?: string | null; actorLastName?: string | null; actorRole?: string | null }>;
+    entries: Array<Activity & { actorEmail?: string | null; actorFirstName?: string | null; actorLastName?: string | null; actorRole?: string | null; hash?: string | null }>;
     total: number;
   }>;
 }
@@ -267,7 +268,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createActivity(insertActivity: InsertActivity): Promise<Activity> {
-    const result = await db.insert(activities).values(insertActivity).returning();
+    const now = new Date();
+    const hashInput = [
+      insertActivity.authorizationId,
+      insertActivity.type,
+      insertActivity.description,
+      insertActivity.performedBy ?? "",
+      now.toISOString(),
+      Math.random().toString(36),
+    ].join("|");
+    const hash = createHash("sha256").update(hashInput).digest("hex");
+
+    const result = await db
+      .insert(activities)
+      .values({ ...insertActivity, hash })
+      .returning();
     return result[0];
   }
 
@@ -366,6 +381,7 @@ export class DatabaseStorage implements IStorage {
         performedBy: activities.performedBy,
         performedAt: activities.performedAt,
         metadata: activities.metadata,
+        hash: activities.hash,
         actorEmail: users.email,
         actorFirstName: users.firstName,
         actorLastName: users.lastName,

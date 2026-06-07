@@ -102,6 +102,7 @@ export const activities = pgTable("activities", {
   performedBy: varchar("performed_by").references(() => users.id),
   performedAt: timestamp("performed_at").defaultNow().notNull(),
   metadata: jsonb("metadata"),
+  hash: varchar("hash", { length: 64 }),
 }, (table) => [
   index("idx_activities_authorization").on(table.authorizationId),
 ]);
