@@ -165,7 +165,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
         authorizations = await storage.getAuthorizationsByPatient(patient.id);
       } else if (user.role === "admin") {
-        authorizations = await storage.getPendingAuthorizations();
+        authorizations = await storage.getAllAuthorizations();
       } else {
         return res.status(403).json({ message: "Unauthorized" });
       }
@@ -174,6 +174,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching authorizations:", error);
       res.status(500).json({ message: "Failed to fetch authorizations" });
+    }
+  });
+
+  // Admin KPI endpoint
+  app.get('/api/admin/kpi', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      if (!user || user.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+      const kpi = await storage.getAdminKPI();
+      res.json(kpi);
+    } catch (error) {
+      console.error("Error fetching admin KPI:", error);
+      res.status(500).json({ message: "Failed to fetch KPI data" });
+    }
+  });
+
+  // Admin audit log endpoint
+  app.get('/api/admin/audit-log', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      if (!user || user.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const page = Math.max(1, parseInt(req.query.page as string) || 1);
+      const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 20));
+      const actionType = req.query.actionType as string | undefined;
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
+
+      const result = await storage.getAuditLog({ page, limit, actionType, startDate, endDate });
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching audit log:", error);
+      res.status(500).json({ message: "Failed to fetch audit log" });
     }
   });
 

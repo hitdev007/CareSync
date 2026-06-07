@@ -22,7 +22,7 @@ import {
   alternatives,
   activities,
 } from "@shared/schema";
-import { eq, desc, and, or, sql } from "drizzle-orm";
+import { eq, desc, and, or, sql, count, avg, sum, gte, lte } from "drizzle-orm";
 
 export interface IStorage {
   // User operations
@@ -63,6 +63,30 @@ export interface IStorage {
   // Activity operations
   getActivitiesByAuthorization(authorizationId: string): Promise<Activity[]>;
   createActivity(activity: InsertActivity): Promise<Activity>;
+
+  // Admin operations
+  getAllAuthorizations(): Promise<Authorization[]>;
+  getAdminKPI(): Promise<{
+    totalThisMonth: number;
+    pendingCount: number;
+    approvedCount: number;
+    deniedCount: number;
+    inProgressCount: number;
+    denialRate: number;
+    avgCycleTimeDays: number;
+    totalEstimatedSavings: number;
+    activePatientsCount: number;
+  }>;
+  getAuditLog(opts: {
+    page: number;
+    limit: number;
+    actionType?: string;
+    startDate?: Date;
+    endDate?: Date;
+  }): Promise<{
+    entries: Array<Activity & { actorEmail?: string | null; actorFirstName?: string | null; actorLastName?: string | null }>;
+    total: number;
+  }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -245,6 +269,118 @@ export class DatabaseStorage implements IStorage {
   async createActivity(insertActivity: InsertActivity): Promise<Activity> {
     const result = await db.insert(activities).values(insertActivity).returning();
     return result[0];
+  }
+
+  // Admin operations
+  async getAllAuthorizations(): Promise<Authorization[]> {
+    return await db
+      .select()
+      .from(authorizations)
+      .orderBy(desc(authorizations.submittedAt));
+  }
+
+  async getAdminKPI() {
+    const now = new Date();
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+    const [statusCounts] = await db
+      .select({
+        pending: sql<number>`COUNT(*) FILTER (WHERE ${authorizations.status} = 'pending')`,
+        approved: sql<number>`COUNT(*) FILTER (WHERE ${authorizations.status} = 'approved')`,
+        denied: sql<number>`COUNT(*) FILTER (WHERE ${authorizations.status} = 'denied')`,
+        in_progress: sql<number>`COUNT(*) FILTER (WHERE ${authorizations.status} = 'in_progress')`,
+        total_this_month: sql<number>`COUNT(*) FILTER (WHERE ${authorizations.submittedAt} >= ${startOfMonth})`,
+      })
+      .from(authorizations);
+
+    const total = Number(statusCounts.approved) + Number(statusCounts.denied);
+    const denialRate = total > 0 ? (Number(statusCounts.denied) / total) * 100 : 0;
+
+    const [cycleRow] = await db
+      .select({
+        avgCycleMs: sql<number>`AVG(EXTRACT(EPOCH FROM (${authorizations.reviewedAt} - ${authorizations.submittedAt})) * 1000) FILTER (WHERE ${authorizations.reviewedAt} IS NOT NULL)`,
+      })
+      .from(authorizations);
+
+    const avgCycleTimeDays = cycleRow.avgCycleMs
+      ? Number(cycleRow.avgCycleMs) / (1000 * 60 * 60 * 24)
+      : 0;
+
+    const [savingsRow] = await db
+      .select({
+        totalSavings: sql<number>`COALESCE(SUM(${alternatives.estimatedSavings}), 0)`,
+      })
+      .from(alternatives);
+
+    const [patientCountRow] = await db
+      .select({ cnt: sql<number>`COUNT(DISTINCT ${authorizations.patientId})` })
+      .from(authorizations)
+      .where(eq(authorizations.status, 'pending'));
+
+    return {
+      totalThisMonth: Number(statusCounts.total_this_month),
+      pendingCount: Number(statusCounts.pending),
+      approvedCount: Number(statusCounts.approved),
+      deniedCount: Number(statusCounts.denied),
+      inProgressCount: Number(statusCounts.in_progress),
+      denialRate: Math.round(denialRate * 10) / 10,
+      avgCycleTimeDays: Math.round(avgCycleTimeDays * 10) / 10,
+      totalEstimatedSavings: Number(savingsRow.totalSavings),
+      activePatientsCount: Number(patientCountRow.cnt),
+    };
+  }
+
+  async getAuditLog(opts: {
+    page: number;
+    limit: number;
+    actionType?: string;
+    startDate?: Date;
+    endDate?: Date;
+  }) {
+    const { page, limit, actionType, startDate, endDate } = opts;
+    const offset = (page - 1) * limit;
+
+    const conditions = [];
+    if (actionType && actionType !== 'all') {
+      conditions.push(eq(activities.type, actionType));
+    }
+    if (startDate) {
+      conditions.push(gte(activities.performedAt, startDate));
+    }
+    if (endDate) {
+      const endOfDay = new Date(endDate);
+      endOfDay.setHours(23, 59, 59, 999);
+      conditions.push(lte(activities.performedAt, endOfDay));
+    }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const rows = await db
+      .select({
+        id: activities.id,
+        authorizationId: activities.authorizationId,
+        type: activities.type,
+        description: activities.description,
+        performedBy: activities.performedBy,
+        performedAt: activities.performedAt,
+        metadata: activities.metadata,
+        actorEmail: users.email,
+        actorFirstName: users.firstName,
+        actorLastName: users.lastName,
+      })
+      .from(activities)
+      .leftJoin(users, eq(activities.performedBy, users.id))
+      .where(whereClause)
+      .orderBy(desc(activities.performedAt))
+      .limit(limit)
+      .offset(offset);
+
+    const [{ total }] = await db
+      .select({ total: sql<number>`COUNT(*)` })
+      .from(activities)
+      .where(whereClause);
+
+    return { entries: rows as any, total: Number(total) };
   }
 }
 
