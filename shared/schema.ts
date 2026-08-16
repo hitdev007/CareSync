@@ -76,6 +76,9 @@ export const authorizations = pgTable("authorizations", {
   aiAnalysis: jsonb("ai_analysis"),
   estimatedCost: decimal("estimated_cost", { precision: 10, scale: 2 }),
   patientResponsibility: decimal("patient_responsibility", { precision: 10, scale: 2 }),
+  // X12 278 and FHIR R4 generated payloads (Task #12)
+  x12Envelope: text("x12_envelope"),
+  fhirClaim: jsonb("fhir_claim"),
 }, (table) => [
   index("idx_authorizations_patient").on(table.patientId),
   index("idx_authorizations_provider").on(table.providerId),
@@ -106,6 +109,44 @@ export const activities = pgTable("activities", {
 }, (table) => [
   index("idx_activities_authorization").on(table.authorizationId),
 ]);
+
+// ─── Eligibility Checks (Task #10) ────────────────────────────────────────────
+
+export const eligibilityChecks = pgTable("eligibility_checks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  authorizationId: varchar("authorization_id").references(() => authorizations.id).notNull(),
+  patientId: varchar("patient_id").references(() => patients.id).notNull(),
+  payerId: text("payer_id"),
+  responsePayload: jsonb("response_payload"),
+  copay: decimal("copay", { precision: 10, scale: 2 }),
+  deductibleRemaining: decimal("deductible_remaining", { precision: 10, scale: 2 }),
+  oopRemaining: decimal("oop_remaining", { precision: 10, scale: 2 }),
+  coverageStatus: text("coverage_status"),
+  planName: text("plan_name"),
+  coverageEffectiveDate: text("coverage_effective_date"),
+  isSandbox: boolean("is_sandbox").default(false),
+  checkedAt: timestamp("checked_at").defaultNow().notNull(),
+}, (table) => [
+  index("idx_eligibility_authorization").on(table.authorizationId),
+]);
+
+// ─── COB Records (Task #11) ───────────────────────────────────────────────────
+
+export const cobRecords = pgTable("cob_records", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  authorizationId: varchar("authorization_id").references(() => authorizations.id).notNull(),
+  patientId: varchar("patient_id").references(() => patients.id).notNull(),
+  rankedPayers: jsonb("ranked_payers").notNull(),
+  primaryPayerId: text("primary_payer_id"),
+  secondaryPayerId: text("secondary_payer_id"),
+  tertiaryPayerId: text("tertiary_payer_id"),
+  isSandbox: boolean("is_sandbox").default(false),
+  checkedAt: timestamp("checked_at").defaultNow().notNull(),
+}, (table) => [
+  index("idx_cob_authorization").on(table.authorizationId),
+]);
+
+// ─── Zod schemas ──────────────────────────────────────────────────────────────
 
 export const upsertUserSchema = createInsertSchema(users).omit({
   createdAt: true,
@@ -139,6 +180,18 @@ export const insertActivitySchema = createInsertSchema(activities).omit({
   performedAt: true,
 });
 
+export const insertEligibilityCheckSchema = createInsertSchema(eligibilityChecks).omit({
+  id: true,
+  checkedAt: true,
+});
+
+export const insertCobRecordSchema = createInsertSchema(cobRecords).omit({
+  id: true,
+  checkedAt: true,
+});
+
+// ─── TypeScript types ─────────────────────────────────────────────────────────
+
 export type UpsertUser = z.infer<typeof upsertUserSchema>;
 export type User = typeof users.$inferSelect;
 
@@ -159,6 +212,12 @@ export type Alternative = typeof alternatives.$inferSelect;
 
 export type InsertActivity = z.infer<typeof insertActivitySchema>;
 export type Activity = typeof activities.$inferSelect;
+
+export type InsertEligibilityCheck = z.infer<typeof insertEligibilityCheckSchema>;
+export type EligibilityCheck = typeof eligibilityChecks.$inferSelect;
+
+export type InsertCobRecord = z.infer<typeof insertCobRecordSchema>;
+export type CobRecord = typeof cobRecords.$inferSelect;
 
 export type AuthorizationListItem = {
   id: string;

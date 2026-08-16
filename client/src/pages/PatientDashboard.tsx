@@ -1,101 +1,141 @@
+import { useQuery } from "@tanstack/react-query";
 import { MetricCard } from "@/components/MetricCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { CareTimeline } from "@/components/CareTimeline";
 import { AIPredictionCard } from "@/components/AIPredictionCard";
 import { CostBreakdown } from "@/components/CostBreakdown";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileText, DollarSign, Clock, Calendar } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { FileText, DollarSign, Clock, Calendar, ShieldCheck, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { AuthorizationListItem, EligibilityCheck, CobRecord } from "@shared/schema";
 
-//todo: remove mock functionality
-const mockTimelineEvents = [
-  {
-    id: "1",
-    date: "Oct 5, 2025",
-    title: "Initial Consultation",
-    description: "Met with Dr. Sarah Johnson for knee pain assessment",
-    status: "completed" as const,
-  },
-  {
-    id: "2",
-    date: "Oct 8, 2025",
-    title: "MRI Scan Completed",
-    description: "Diagnostic imaging at Regional Medical Center",
-    status: "completed" as const,
-  },
-  {
-    id: "3",
-    date: "Oct 10, 2025",
-    title: "Prior Authorization Submitted",
-    description: "Arthroscopic knee surgery - awaiting approval",
-    status: "current" as const,
-  },
-  {
-    id: "4",
-    date: "Oct 15, 2025 (est.)",
-    title: "Surgery Scheduled",
-    description: "Pending authorization approval",
-    status: "upcoming" as const,
-  },
-];
-
-//todo: remove mock functionality
-const mockAuthorizations = [
-  {
-    id: "AUTH-2025-001",
-    procedure: "Arthroscopic Knee Surgery",
-    provider: "Dr. Sarah Johnson",
-    status: "pending" as const,
-    submittedDate: "Oct 10, 2025",
-  },
-  {
-    id: "AUTH-2025-002",
-    procedure: "Physical Therapy (12 sessions)",
-    provider: "Dr. Sarah Johnson",
-    status: "approved" as const,
-    submittedDate: "Oct 1, 2025",
-  },
-];
+function formatDateShort(d: string | Date | null | undefined) {
+  if (!d) return "—";
+  return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
 
 export default function PatientDashboard() {
+  // Load real authorizations for this patient
+  const { data: authorizations = [] } = useQuery<AuthorizationListItem[]>({
+    queryKey: ["/api/authorizations"],
+    queryFn: async () => {
+      const res = await fetch("/api/authorizations", { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to load authorizations");
+      return res.json();
+    },
+  });
+
+  const mostRecentAuth = authorizations[0];
+
+  // Eligibility for the most recent authorization
+  const { data: eligibility } = useQuery<EligibilityCheck | null>({
+    queryKey: ["/api/eligibility", mostRecentAuth?.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/eligibility/${mostRecentAuth!.id}`, { credentials: "include" });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to load eligibility");
+      return res.json();
+    },
+    enabled: !!mostRecentAuth?.id,
+    refetchInterval: (query) => (!query.state.data ? 4000 : false),
+    retry: false,
+  });
+
+  // COB for the most recent authorization
+  const { data: cob } = useQuery<CobRecord | null>({
+    queryKey: ["/api/cob", mostRecentAuth?.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/cob/${mostRecentAuth!.id}`, { credentials: "include" });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to load COB");
+      return res.json();
+    },
+    enabled: !!mostRecentAuth?.id,
+    refetchInterval: (query) => (!query.state.data ? 4000 : false),
+    retry: false,
+  });
+
+  // Derive summary metrics
+  const pendingCount = authorizations.filter((a) => a.status === "pending").length;
+  const approvedCount = authorizations.filter((a) => a.status === "approved").length;
+
+  // AI analysis from most recent auth
+  const aiAnalysis = mostRecentAuth?.aiAnalysis as {
+    approvalLikelihood?: number;
+    reasoning?: string;
+    riskFactors?: string[];
+    missingDocFlags?: string[];
+    alternatives?: Array<{ procedure: string; cost: number; savings: number }>;
+    costNarrative?: string;
+  } | null | undefined;
+
+  // Cost breakdown from eligibility
+  const procedureCost = mostRecentAuth?.estimatedCost
+    ? Number(mostRecentAuth.estimatedCost)
+    : 12500;
+  const copay = eligibility ? Number(eligibility.copay ?? 0) : 40;
+  const deductibleRemaining = eligibility ? Number(eligibility.deductibleRemaining ?? 0) : 850;
+  const oopRemaining = eligibility ? Number(eligibility.oopRemaining ?? 0) : 2200;
+  const outOfPocket = Math.min(procedureCost, copay + deductibleRemaining);
+  const insuranceCoverage = procedureCost - outOfPocket;
+
+  // Timeline from authorizations
+  const timelineEvents = authorizations.slice(0, 4).map((auth, i) => ({
+    id: auth.id,
+    date: formatDateShort(auth.submittedAt),
+    title: `${auth.procedureDescription ?? "Procedure"} — PA Submitted`,
+    description: `Status: ${auth.status} • ${auth.patientInsuranceProvider ?? auth.procedureCategory ?? ""}`,
+    status: (i === 0 ? "current" : "completed") as "current" | "completed" | "upcoming",
+  }));
+
+  const cobPayers = (cob?.rankedPayers ?? []) as Array<{
+    rank: string;
+    payerId: string;
+    payerName: string;
+    groupNumber?: string;
+  }>;
+
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold">Welcome back, John</h1>
+        <h1 className="text-3xl font-semibold">Care Journey Overview</h1>
         <p className="text-muted-foreground mt-1">
-          Here's an overview of your care journey and authorizations
+          Your prior authorization requests, coverage details, and cost estimates
         </p>
       </div>
 
+      {/* KPI metrics */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <MetricCard 
-          title="Pending Authorizations" 
-          value={1}
+        <MetricCard
+          title="Pending Authorizations"
+          value={pendingCount}
           icon={FileText}
           description="Awaiting review"
         />
-        <MetricCard 
-          title="Estimated OOP Savings" 
-          value="$2,450"
+        <MetricCard
+          title="Approved"
+          value={approvedCount}
+          icon={ShieldCheck}
+          description="This year"
+        />
+        <MetricCard
+          title="OOP Remaining"
+          value={eligibility ? `$${oopRemaining.toLocaleString()}` : "—"}
           icon={DollarSign}
-          description="Through AI recommendations"
+          description={eligibility?.isSandbox ? "Demo estimate" : "Via clearinghouse"}
         />
-        <MetricCard 
-          title="Avg. Response Time" 
-          value="2.1 days"
-          icon={Clock}
-          description="For your insurance"
-        />
-        <MetricCard 
-          title="Upcoming Appointments" 
-          value={2}
+        <MetricCard
+          title="Total Authorizations"
+          value={authorizations.length}
           icon={Calendar}
-          description="Next: Oct 15"
+          description="All time"
         />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-6">
+          {/* Active Authorizations */}
           <Card>
             <CardHeader>
               <CardTitle>Active Authorizations</CardTitle>
@@ -104,70 +144,180 @@ export default function PatientDashboard() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {mockAuthorizations.map((auth) => (
-                <div 
-                  key={auth.id} 
-                  className="border border-card-border rounded-md p-4 hover-elevate"
-                  data-testid={`card-authorization-${auth.id}`}
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex-1">
-                      <div className="font-medium">{auth.procedure}</div>
-                      <div className="text-sm text-muted-foreground mt-1">
-                        {auth.provider} • {auth.submittedDate}
+              {authorizations.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">
+                  No authorizations yet. Your provider will submit one on your behalf.
+                </p>
+              ) : (
+                authorizations.slice(0, 5).map((auth) => (
+                  <div
+                    key={auth.id}
+                    className="border border-card-border rounded-md p-4 hover-elevate"
+                    data-testid={`card-authorization-${auth.id}`}
+                  >
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="font-medium truncate">{auth.procedureDescription ?? "Procedure"}</div>
+                        <div className="text-sm text-muted-foreground mt-1">
+                          {auth.patientInsuranceProvider} • {formatDateShort(auth.submittedAt)}
+                        </div>
                       </div>
+                      <StatusBadge status={auth.status as any} />
                     </div>
-                    <StatusBadge status={auth.status} />
+                    <div className="text-xs text-muted-foreground font-mono truncate">
+                      {auth.id}
+                    </div>
                   </div>
-                  <div className="text-xs text-muted-foreground font-mono">
-                    {auth.id}
-                  </div>
-                </div>
-              ))}
-              <Button variant="outline" className="w-full" data-testid="button-view-all-auth">
-                View All Authorizations
-              </Button>
+                ))
+              )}
+              {authorizations.length > 5 && (
+                <Button variant="outline" className="w-full" data-testid="button-view-all-auth">
+                  View all {authorizations.length} authorizations
+                </Button>
+              )}
             </CardContent>
           </Card>
 
-          <CostBreakdown 
-            procedureCost={12500}
-            insuranceCoverage={10000}
-            outOfPocket={2500}
-            deductible={1500}
-            copay={1000}
+          {/* Cost breakdown */}
+          <CostBreakdown
+            procedureCost={procedureCost}
+            insuranceCoverage={insuranceCoverage}
+            outOfPocket={outOfPocket}
+            deductible={deductibleRemaining}
+            copay={copay}
           />
+
+          {/* Eligibility summary */}
+          {eligibility && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                  Coverage Details
+                  {eligibility.isSandbox && (
+                    <Badge variant="outline" className="text-xs ml-1">Demo</Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>{eligibility.planName}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                  <div>
+                    <dt className="text-muted-foreground">Coverage Status</dt>
+                    <dd className="mt-0.5 capitalize font-medium text-green-600 dark:text-green-400">
+                      {eligibility.coverageStatus}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Effective Date</dt>
+                    <dd className="mt-0.5">{eligibility.coverageEffectiveDate ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Your Copay</dt>
+                    <dd className="mt-0.5">${Number(eligibility.copay ?? 0).toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">OOP Remaining</dt>
+                    <dd className="mt-0.5">${Number(eligibility.oopRemaining ?? 0).toFixed(2)}</dd>
+                  </div>
+                </dl>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* COB summary */}
+          {cob && cobPayers.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                  Your Insurance Plans
+                  {cob.isSandbox && (
+                    <Badge variant="outline" className="text-xs ml-1">Demo</Badge>
+                  )}
+                </CardTitle>
+                <CardDescription>Payer order for claims coordination</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {cobPayers.map((payer, i) => (
+                    <div key={i} className="flex items-center gap-3 p-2 rounded-md bg-muted/50">
+                      <Badge
+                        variant={payer.rank === "primary" ? "default" : "secondary"}
+                        className="capitalize shrink-0 w-20 justify-center"
+                      >
+                        {payer.rank}
+                      </Badge>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium truncate">{payer.payerName}</div>
+                        {payer.groupNumber && (
+                          <div className="text-xs text-muted-foreground">Group: {payer.groupNumber}</div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         <div className="space-y-6">
-          <AIPredictionCard 
-            approvalLikelihood={87}
-            reasoning="Similar procedures for your diagnosis have a 92% approval rate with your insurance carrier. Your provider has included comprehensive clinical documentation supporting medical necessity."
-            alternatives={[
-              {
-                procedure: "Physical Therapy (12 weeks)",
-                cost: 1200,
-                savings: 8800
-              },
-              {
-                procedure: "Corticosteroid Injection",
-                cost: 850,
-                savings: 9150
-              }
-            ]}
-          />
+          {/* AI Prediction */}
+          {aiAnalysis && typeof aiAnalysis.approvalLikelihood === "number" ? (
+            <AIPredictionCard
+              approvalLikelihood={aiAnalysis.approvalLikelihood}
+              reasoning={aiAnalysis.reasoning ?? ""}
+              riskFactors={aiAnalysis.riskFactors}
+              missingDocFlags={aiAnalysis.missingDocFlags}
+              alternatives={aiAnalysis.alternatives}
+            />
+          ) : mostRecentAuth ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">AI Analysis</CardTitle>
+                <CardDescription>Generating approval prediction…</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  <div className="h-3 bg-muted rounded animate-pulse" />
+                  <div className="h-3 bg-muted rounded animate-pulse w-4/5" />
+                  <div className="h-3 bg-muted rounded animate-pulse w-3/5" />
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Your Care Journey</CardTitle>
-              <CardDescription>
-                Timeline of your treatment progress
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <CareTimeline events={mockTimelineEvents} />
-            </CardContent>
-          </Card>
+          {/* AI cost narrative */}
+          {aiAnalysis?.costNarrative && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <DollarSign className="h-4 w-4 text-muted-foreground" />
+                  Cost Estimate
+                </CardTitle>
+                <CardDescription>AI-generated based on your coverage</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {aiAnalysis.costNarrative}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Care timeline */}
+          {timelineEvents.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Your Care Journey</CardTitle>
+                <CardDescription>Timeline of your authorization history</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <CareTimeline events={timelineEvents} />
+              </CardContent>
+            </Card>
+          )}
         </div>
       </div>
     </div>

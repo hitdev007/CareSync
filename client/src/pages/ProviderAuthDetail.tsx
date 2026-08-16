@@ -2,11 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams, useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/StatusBadge";
 import { AIPredictionCard } from "@/components/AIPredictionCard";
 import { CareTimeline } from "@/components/CareTimeline";
-import { ArrowLeft, User, Stethoscope, Calendar, Clock, AlertTriangle, FileText, Hash } from "lucide-react";
-import type { Authorization, Patient, Procedure, Activity } from "@shared/schema";
+import {
+  ArrowLeft, User, Stethoscope, Calendar, Clock, AlertTriangle, FileText, Hash,
+  Download, ShieldCheck, Users, Loader2,
+} from "lucide-react";
+import type { Authorization, Patient, Procedure, Activity, EligibilityCheck, CobRecord } from "@shared/schema";
 
 interface AuthorizationDetails {
   authorization: Authorization;
@@ -58,6 +62,8 @@ function activityTypeLabel(type: string) {
     ai_analyzed: "AI Analysis Complete",
     updated: "Updated",
     document_uploaded: "Document Uploaded",
+    eligibility_checked: "Eligibility Verified",
+    cob_discovered: "COB Discovery Complete",
   };
   return map[type] || type;
 }
@@ -66,6 +72,7 @@ export default function ProviderAuthDetail() {
   const params = useParams<{ id: string }>();
   const [, setLocation] = useLocation();
 
+  // Main authorization details — poll until AI analysis is populated
   const { data, isLoading, isError } = useQuery<AuthorizationDetails>({
     queryKey: ["/api/authorizations", params.id],
     queryFn: async () => {
@@ -73,6 +80,40 @@ export default function ProviderAuthDetail() {
       if (!res.ok) throw new Error("Failed to load authorization");
       return res.json();
     },
+    refetchInterval: (query) => {
+      // Keep polling every 3s until aiAnalysis arrives
+      const data = query.state.data;
+      if (!data?.authorization?.aiAnalysis) return 3000;
+      return false;
+    },
+  });
+
+  // Eligibility check — poll until available
+  const { data: eligibility } = useQuery<EligibilityCheck>({
+    queryKey: ["/api/eligibility", params.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/eligibility/${params.id}`, { credentials: "include" });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to load eligibility");
+      return res.json();
+    },
+    enabled: !!params.id,
+    refetchInterval: (query) => (!query.state.data ? 3000 : false),
+    retry: false,
+  });
+
+  // COB record — poll until available
+  const { data: cob } = useQuery<CobRecord>({
+    queryKey: ["/api/cob", params.id],
+    queryFn: async () => {
+      const res = await fetch(`/api/cob/${params.id}`, { credentials: "include" });
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error("Failed to load COB");
+      return res.json();
+    },
+    enabled: !!params.id,
+    refetchInterval: (query) => (!query.state.data ? 3000 : false),
+    retry: false,
   });
 
   if (isLoading) {
@@ -105,8 +146,19 @@ export default function ProviderAuthDetail() {
   const aiAnalysis = auth.aiAnalysis as {
     approvalLikelihood?: number;
     reasoning?: string;
+    riskFactors?: string[];
+    missingDocFlags?: string[];
     alternatives?: Array<{ procedure: string; cost: number; savings: number }>;
+    costNarrative?: string;
   } | null;
+
+  const cobPayers = (cob?.rankedPayers ?? []) as Array<{
+    rank: string;
+    payerId: string;
+    payerName: string;
+    groupNumber?: string;
+    memberId?: string;
+  }>;
 
   const timelineEvents = activities.map((act, i) => ({
     id: act.id,
@@ -147,11 +199,30 @@ export default function ProviderAuthDetail() {
             Submitted {formatDateShort(auth.submittedAt)}
           </p>
         </div>
-        <StatusBadge status={auth.status as any} />
+        <div className="flex items-center gap-2">
+          {auth.x12Envelope && (
+            <Button
+              variant="outline"
+              size="sm"
+              asChild
+              data-testid="button-download-x12"
+            >
+              <a
+                href={`/api/authorizations/${auth.id}/export/x12`}
+                download={`auth-${auth.id}.x12`}
+              >
+                <Download className="h-4 w-4 mr-1" />
+                X12 278
+              </a>
+            </Button>
+          )}
+          <StatusBadge status={auth.status as any} />
+        </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2 space-y-6">
+          {/* Patient Information */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -181,6 +252,108 @@ export default function ProviderAuthDetail() {
             </CardContent>
           </Card>
 
+          {/* Eligibility panel (Task #10) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                Eligibility Verification
+                {eligibility?.isSandbox && (
+                  <Badge variant="outline" className="text-xs ml-1">Demo</Badge>
+                )}
+              </CardTitle>
+              <CardDescription>
+                Real-time coverage data via Availity clearinghouse
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {eligibility ? (
+                <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                  <div>
+                    <dt className="text-muted-foreground">Coverage Status</dt>
+                    <dd className="mt-0.5 capitalize font-medium text-green-600 dark:text-green-400">
+                      {eligibility.coverageStatus ?? "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Plan</dt>
+                    <dd className="mt-0.5">{eligibility.planName ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Copay</dt>
+                    <dd className="mt-0.5">${Number(eligibility.copay ?? 0).toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Deductible Remaining</dt>
+                    <dd className="mt-0.5">${Number(eligibility.deductibleRemaining ?? 0).toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">OOP Remaining</dt>
+                    <dd className="mt-0.5">${Number(eligibility.oopRemaining ?? 0).toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted-foreground">Coverage Effective</dt>
+                    <dd className="mt-0.5">{eligibility.coverageEffectiveDate ?? "—"}</dd>
+                  </div>
+                </dl>
+              ) : (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Checking eligibility via clearinghouse…
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* COB panel (Task #11) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Users className="h-4 w-4 text-muted-foreground" />
+                Coordination of Benefits
+                {cob?.isSandbox && (
+                  <Badge variant="outline" className="text-xs ml-1">Demo</Badge>
+                )}
+              </CardTitle>
+              <CardDescription>
+                Payer ranking order for this patient's coverage
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {cob ? (
+                <div className="space-y-2">
+                  {cobPayers.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No payer ranking data found.</p>
+                  ) : (
+                    cobPayers.map((payer, i) => (
+                      <div key={i} className="flex items-center gap-3 p-3 rounded-md border border-card-border">
+                        <Badge
+                          variant={payer.rank === "primary" ? "default" : "secondary"}
+                          className="capitalize shrink-0 w-20 justify-center"
+                        >
+                          {payer.rank}
+                        </Badge>
+                        <div className="flex-1 min-w-0">
+                          <div className="text-sm font-medium truncate">{payer.payerName}</div>
+                          {payer.groupNumber && (
+                            <div className="text-xs text-muted-foreground">Group: {payer.groupNumber}</div>
+                          )}
+                        </div>
+                        <div className="text-xs font-mono text-muted-foreground">{payer.payerId}</div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Discovering coordination of benefits…
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Procedure Details */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -234,6 +407,7 @@ export default function ProviderAuthDetail() {
             </CardContent>
           </Card>
 
+          {/* Clinical Justification */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -268,6 +442,7 @@ export default function ProviderAuthDetail() {
         </div>
 
         <div className="space-y-6">
+          {/* SLA Compliance */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -306,26 +481,38 @@ export default function ProviderAuthDetail() {
             </CardContent>
           </Card>
 
+          {/* AI Prediction Card */}
           {aiAnalysis && typeof aiAnalysis.approvalLikelihood === "number" ? (
             <AIPredictionCard
               approvalLikelihood={aiAnalysis.approvalLikelihood}
               reasoning={aiAnalysis.reasoning ?? "No reasoning available."}
+              riskFactors={aiAnalysis.riskFactors}
+              missingDocFlags={aiAnalysis.missingDocFlags}
               alternatives={aiAnalysis.alternatives}
             />
           ) : (
             <Card data-testid="card-ai-pending">
               <CardHeader>
-                <CardTitle className="text-base">AI Analysis</CardTitle>
-                <CardDescription>Pending AI analysis</CardDescription>
+                <div className="flex items-center gap-2">
+                  <Loader2 className="h-5 w-5 text-primary animate-spin" />
+                  <CardTitle className="text-base">AI Analysis</CardTitle>
+                </div>
+                <CardDescription>Running GPT-4 analysis…</CardDescription>
               </CardHeader>
               <CardContent>
-                <p className="text-sm text-muted-foreground">
-                  AI analysis has not yet been generated for this authorization request.
+                <div className="space-y-2">
+                  <div className="h-3 bg-muted rounded animate-pulse" />
+                  <div className="h-3 bg-muted rounded animate-pulse w-4/5" />
+                  <div className="h-3 bg-muted rounded animate-pulse w-3/5" />
+                </div>
+                <p className="text-xs text-muted-foreground mt-3">
+                  Approval prediction, risk factors, and documentation flags will appear here within a few seconds.
                 </p>
               </CardContent>
             </Card>
           )}
 
+          {/* Activity Timeline */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">

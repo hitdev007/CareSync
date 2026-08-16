@@ -16,6 +16,10 @@ import {
   type Activity,
   type InsertActivity,
   type AuthorizationListItem,
+  type EligibilityCheck,
+  type InsertEligibilityCheck,
+  type CobRecord,
+  type InsertCobRecord,
   users,
   patients,
   providers,
@@ -23,6 +27,8 @@ import {
   authorizations,
   alternatives,
   activities,
+  eligibilityChecks,
+  cobRecords,
 } from "@shared/schema";
 import { eq, desc, and, or, sql, count, avg, sum, gte, lte } from "drizzle-orm";
 
@@ -64,6 +70,7 @@ export interface IStorage {
   createAuthorization(authorization: InsertAuthorization): Promise<Authorization>;
   updateAuthorizationStatus(id: string, status: string, reviewedBy?: string, reviewNotes?: string): Promise<Authorization | undefined>;
   updateAuthorizationAIAnalysis(id: string, aiAnalysis: any): Promise<Authorization | undefined>;
+  updateAuthorizationX12Fhir(id: string, x12Envelope: string, fhirClaim: any): Promise<Authorization | undefined>;
   
   // Alternative operations
   getAlternativesByAuthorization(authorizationId: string): Promise<Alternative[]>;
@@ -72,6 +79,14 @@ export interface IStorage {
   // Activity operations
   getActivitiesByAuthorization(authorizationId: string): Promise<Activity[]>;
   createActivity(activity: InsertActivity): Promise<Activity>;
+
+  // Eligibility operations (Task #10)
+  createEligibilityCheck(data: InsertEligibilityCheck): Promise<EligibilityCheck>;
+  getEligibilityByAuthorization(authorizationId: string): Promise<EligibilityCheck | undefined>;
+
+  // COB operations (Task #11)
+  createCobRecord(data: InsertCobRecord): Promise<CobRecord>;
+  getCobByAuthorization(authorizationId: string): Promise<CobRecord | undefined>;
 
   // Admin operations
   getAllAuthorizations(): Promise<Authorization[]>;
@@ -307,6 +322,15 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
+  async updateAuthorizationX12Fhir(id: string, x12Envelope: string, fhirClaim: any): Promise<Authorization | undefined> {
+    const result = await db
+      .update(authorizations)
+      .set({ x12Envelope, fhirClaim })
+      .where(eq(authorizations.id, id))
+      .returning();
+    return result[0];
+  }
+
   // Alternative operations
   async getAlternativesByAuthorization(authorizationId: string): Promise<Alternative[]> {
     return await db
@@ -345,6 +369,40 @@ export class DatabaseStorage implements IStorage {
       .insert(activities)
       .values({ ...insertActivity, hash })
       .returning();
+    return result[0];
+  }
+
+  // ─── Eligibility operations (Task #10) ──────────────────────────────────────
+
+  async createEligibilityCheck(data: InsertEligibilityCheck): Promise<EligibilityCheck> {
+    const result = await db.insert(eligibilityChecks).values(data).returning();
+    return result[0];
+  }
+
+  async getEligibilityByAuthorization(authorizationId: string): Promise<EligibilityCheck | undefined> {
+    const result = await db
+      .select()
+      .from(eligibilityChecks)
+      .where(eq(eligibilityChecks.authorizationId, authorizationId))
+      .orderBy(desc(eligibilityChecks.checkedAt))
+      .limit(1);
+    return result[0];
+  }
+
+  // ─── COB operations (Task #11) ───────────────────────────────────────────────
+
+  async createCobRecord(data: InsertCobRecord): Promise<CobRecord> {
+    const result = await db.insert(cobRecords).values(data).returning();
+    return result[0];
+  }
+
+  async getCobByAuthorization(authorizationId: string): Promise<CobRecord | undefined> {
+    const result = await db
+      .select()
+      .from(cobRecords)
+      .where(eq(cobRecords.authorizationId, authorizationId))
+      .orderBy(desc(cobRecords.checkedAt))
+      .limit(1);
     return result[0];
   }
 
