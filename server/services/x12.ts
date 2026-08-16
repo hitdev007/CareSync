@@ -44,13 +44,11 @@ export function encodeX12_278Request(p: X12_278Params): string {
   // UM03 urgency: U = urgent, E = emergent, R = routine
   const urgencyCode = p.urgency === "urgent" ? "U" : p.urgency === "emergent" ? "E" : "R";
 
-  // Segment count for SE (excludes ST and SE themselves)
   const diagSegCount = Math.min(p.diagnosisCodes.length, 12);
-  // Fixed segments: ISA GS ST BHT HL(UMO) NM1(UMO) HL(Provider) NM1(Provider)
-  //                 HL(Subscriber) NM1(Subscriber) DMG HL(Service) UM DTP HI[procedure]
-  //                 HI[diag×N] SE GE IEA
-  // ST body: BHT + 4×HL + 3×NM1 + DMG + UM + DTP + 1+diagN HI = 10 + diagSegCount
-  const stBodySegments = 10 + diagSegCount;
+  // SE01 = total segments in the transaction set INCLUDING ST and SE.
+  // Segments: ST(1) BHT(1) HL×4(4) NM1×3(3) DMG(1) UM(1) DTP(1)
+  //           HI-procedure(1) HI-diag×N(N) SE(1) = 14 + N
+  const stBodySegments = 14 + diagSegCount;
 
   const segments: string[] = [
     // ISA — Interchange Control Header
@@ -71,8 +69,8 @@ export function encodeX12_278Request(p: X12_278Params): string {
     `HL*2*1*21*1`,
     `NM1*1P*2*${p.providerOrg.slice(0, 60)}*****XX*${p.providerNpi}`,
 
-    // 2000C — Subscriber
-    `HL*3*2*22*0`,
+    // 2000C — Subscriber (HL04=1: has service-level child 2000E)
+    `HL*3*2*22*1`,
     `NM1*IL*1*PATIENT*FIRST****MI*${p.patientMemberId}`,
     `DMG*D8*${p.patientDob}`,
 

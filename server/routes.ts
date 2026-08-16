@@ -475,6 +475,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!provider || auth.providerId !== provider.id) {
           return res.status(403).json({ message: "Access denied" });
         }
+      } else if (user.role === "patient") {
+        const patient = await storage.getPatientByUserId(userId);
+        if (!patient || auth.patientId !== patient.id) {
+          return res.status(403).json({ message: "Access denied" });
+        }
+      } else if (user.role !== "admin") {
+        return res.status(403).json({ message: "Access denied" });
       }
 
       if (!auth.fhirClaim) {
@@ -519,6 +526,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error exporting X12:", error);
       res.status(500).json({ message: "Failed to export X12 envelope" });
+    }
+  });
+
+  // ─── Authorization status update (admin review) ───────────────────────────
+
+  app.patch('/api/authorizations/:id/status', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      if (!user || user.role !== "admin") {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { status, reviewNotes } = req.body;
+      const validStatuses = ["pending", "in_progress", "approved", "denied"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: `Invalid status. Must be one of: ${validStatuses.join(", ")}` });
+      }
+
+      const auth = await storage.getAuthorization(req.params.id);
+      if (!auth) return res.status(404).json({ message: "Authorization not found" });
+
+      const updated = await storage.updateAuthorizationStatus(req.params.id, status, userId, reviewNotes);
+      if (!updated) return res.status(404).json({ message: "Authorization not found" });
+
+      await storage.createActivity({
+        authorizationId: updated.id,
+        type: status === "approved" ? "approved" : status === "denied" ? "denied" : "reviewed",
+        description: `Authorization ${status} by admin${reviewNotes ? `: ${reviewNotes}` : ""}`,
+        performedBy: userId,
+      });
+
+      // HL7 v2 ADT A01 stub — generated and logged on final decisions (Task #12)
+      if (status === "approved" || status === "denied") {
+        try {
+          const patient = await storage.getPatient(auth.patientId);
+          const provider = await storage.getProvider(auth.providerId);
+          if (patient && provider) {
+            const adt = encodeADT_A01({
+              patientMemberId: patient.memberId,
+              patientDateOfBirth: patient.dateOfBirth.replace(/-/g, ""),
+              insuranceProvider: patient.insuranceProvider,
+              authorizationId: updated.id,
+              authorizationStatus: status,
+              providerNpi: provider.npi,
+              providerOrg: provider.organization,
+            });
+            // Log only non-PHI identifiers — the full ADT payload must not appear in general logs
+            console.log(`[HL7 ADT A01] Generated for authorization ${updated.id} (status: ${status}). Payload length: ${adt.length} bytes.`);
+          }
+        } catch (hl7Err) {
+          console.error(`[HL7 ADT A01] Generation failed for ${updated.id}:`, hl7Err);
+        }
+      }
+
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating authorization status:", error);
+      res.status(500).json({ message: "Failed to update authorization status" });
     }
   });
 
