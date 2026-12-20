@@ -4,6 +4,8 @@ import path from "path";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
 
 export default defineConfig({
+  // GitHub Pages serves the static demo under /CareSync/.
+  base: process.env.VITE_STATIC_DEMO === "true" ? "/CareSync/" : "/",
   plugins: [
     react(),
     runtimeErrorOverlay(),

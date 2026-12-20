@@ -26,7 +26,12 @@ export default function RoleSelection() {
       
       // Small delay to ensure state updates
       setTimeout(() => {
-        window.location.href = `/${role}`;
+        if (import.meta.env.VITE_STATIC_DEMO === "true") {
+          // Hash routing under the GitHub Pages base path.
+          setLocation(`/${role}`);
+        } else {
+          window.location.href = `/${role}`;
+        }
       }, 100);
     },
     onError: (error: Error) => {

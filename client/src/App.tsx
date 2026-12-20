@@ -1,4 +1,5 @@
-import { Switch, Route, Redirect } from "wouter";
+import { Switch, Route, Redirect, Router } from "wouter";
+import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -89,7 +90,7 @@ function DashboardLayout({ children, userRole }: DashboardLayoutProps) {
   );
 }
 
-function Router() {
+function AppRouter() {
   const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
@@ -196,7 +197,15 @@ function App() {
       <ThemeProvider>
         <TooltipProvider>
           <Toaster />
-          <Router />
+          {import.meta.env.VITE_STATIC_DEMO === "true" ? (
+            // GitHub Pages has no SPA rewrites — hash routing keeps deep
+            // links working under the /CareSync/ base path.
+            <Router hook={useHashLocation}>
+              <AppRouter />
+            </Router>
+          ) : (
+            <AppRouter />
+          )}
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>
