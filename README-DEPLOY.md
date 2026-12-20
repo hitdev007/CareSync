@@ -53,3 +53,5 @@ Every later push to `main` redeploys automatically.
   Pages without server rewrites.
 - The full app (Express + Postgres + Replit Auth) still runs on Replit
   exactly as before; this only adds a static demo build.
+
+<!-- deploy trigger 2026-12-20 -->
